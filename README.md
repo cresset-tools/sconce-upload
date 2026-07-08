@@ -6,11 +6,11 @@ secrets**, authenticated by GitHub OIDC. The snapshot counterpart to
 [`sconce-publish`](https://github.com/cresset-tools/sconce-publish) (which
 publishes Composer packages).
 
-It runs the `sconce snapshot push` CLI from the sconce container image: it
-fetches a GitHub OIDC token, exchanges it at `POST /oauth/ci-publish` for a
-short-lived publish token, and uploads the file as the environment's new
-`latest` snapshot (single request for small files, resumable chunks for large
-ones). The file is stored verbatim.
+It installs the prebuilt `sconce` binary (no Docker — a small, fast download)
+and runs `sconce snapshot push`: it fetches a GitHub OIDC token, exchanges it at
+`POST /oauth/ci-publish` for a short-lived publish token, and uploads the file as
+the environment's new `latest` snapshot (single request for small files,
+resumable chunks for large ones). The file is stored verbatim.
 
 Pair it with [jibs](https://github.com/cresset-tools/jibs) to produce an
 anonymized production dump on a schedule, then upload it here so developers and
@@ -48,7 +48,7 @@ jobs:
 | `file`        | yes      | —       | Snapshot file to upload (relative to the workspace). |
 | `environment` | yes      | —       | Environment label the snapshot becomes the `latest` of. |
 | `audience`    | no       | `sconce` | OIDC audience the repo's publish policy expects. |
-| `image`       | no       | `ghcr.io/cresset-tools/sconce:latest` | Image providing the `snapshot push` CLI. |
+| `version`     | no       | `latest` | sconce version to install (e.g. `0.4.0`); defaults to the latest release. |
 
 ## Setting up the publish policy (on the sconce side)
 

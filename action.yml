@@ -23,27 +23,38 @@ inputs:
     description: "OIDC audience the repo's publish policy expects."
     required: false
     default: "sconce"
-  image:
-    description: "sconce container image that provides the `snapshot push` CLI."
+  version:
+    description: >-
+      sconce version to install, e.g. "0.4.0". Defaults to the latest release.
     required: false
-    default: "ghcr.io/cresset-tools/sconce:latest"
+    default: "latest"
 
-# A composite action: there is no standalone sconce binary release yet, so it runs
-# the `sconce snapshot push` CLI from the published container image. The OIDC request
-# env (ACTIONS_ID_TOKEN_REQUEST_URL / _TOKEN, exposed by `id-token: write`) is passed
-# through so the CLI can mint a short-lived publish token itself.
+# A composite action: it installs the prebuilt `sconce` binary (cargo-dist shell
+# installer) and runs `sconce snapshot push`. No Docker — just a small binary
+# download, so it's fast to cold-start on any runner. The CLI fetches a GitHub
+# OIDC token (via ACTIONS_ID_TOKEN_REQUEST_URL / _TOKEN, exposed by
+# `id-token: write`), exchanges it at POST /oauth/ci-publish for a short-lived
+# publish token, and uploads the file (resumable chunks for large dumps).
 runs:
   using: composite
   steps:
     - shell: bash
       run: |
-        docker run --rm \
-          -e ACTIONS_ID_TOKEN_REQUEST_URL \
-          -e ACTIONS_ID_TOKEN_REQUEST_TOKEN \
-          -v "${{ github.workspace }}:/w" -w /w \
-          "${{ inputs.image }}" \
-          snapshot push "${{ inputs.file }}" \
-            --repo "${{ inputs.repo }}" \
-            --url "${{ inputs.url }}" \
-            --env "${{ inputs.environment }}" \
-            --audience "${{ inputs.audience }}"
+        set -euo pipefail
+
+        # Install the pinned (or latest) sconce binary. The cargo-dist installer
+        # drops it in ~/.local/bin and pulls the tarball from the mirror first,
+        # GitHub fallback.
+        if [ "${{ inputs.version }}" = "latest" ]; then
+          installer="https://github.com/cresset-tools/sconce/releases/latest/download/sconce-installer.sh"
+        else
+          installer="https://github.com/cresset-tools/sconce/releases/download/sconce-v${{ inputs.version }}/sconce-installer.sh"
+        fi
+        curl --proto '=https' --tlsv1.2 -fLsS "$installer" | sh
+        export PATH="$HOME/.local/bin:$PATH"
+
+        sconce snapshot push "${{ inputs.file }}" \
+          --repo "${{ inputs.repo }}" \
+          --url "${{ inputs.url }}" \
+          --env "${{ inputs.environment }}" \
+          --audience "${{ inputs.audience }}"
