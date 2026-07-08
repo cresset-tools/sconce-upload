@@ -1,0 +1,49 @@
+name: "sconce upload"
+description: >-
+  Upload a database snapshot to a sconce repository from CI, with zero stored
+  secrets — authenticated by GitHub OIDC. Requires `permissions: id-token: write`.
+branding:
+  icon: upload-cloud
+  color: purple
+
+inputs:
+  repo:
+    description: "Target sconce repository, as <org>/<repo>."
+    required: true
+  url:
+    description: "Base URL of the sconce wire server, e.g. https://repo.example.com."
+    required: true
+  file:
+    description: "Snapshot file to upload (e.g. a .jibsdump), relative to the workspace."
+    required: true
+  environment:
+    description: "Environment label the snapshot becomes the latest of (e.g. production)."
+    required: true
+  audience:
+    description: "OIDC audience the repo's publish policy expects."
+    required: false
+    default: "sconce"
+  image:
+    description: "sconce container image that provides the `snapshot push` CLI."
+    required: false
+    default: "ghcr.io/cresset-tools/sconce:latest"
+
+# A composite action: there is no standalone sconce binary release yet, so it runs
+# the `sconce snapshot push` CLI from the published container image. The OIDC request
+# env (ACTIONS_ID_TOKEN_REQUEST_URL / _TOKEN, exposed by `id-token: write`) is passed
+# through so the CLI can mint a short-lived publish token itself.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        docker run --rm \
+          -e ACTIONS_ID_TOKEN_REQUEST_URL \
+          -e ACTIONS_ID_TOKEN_REQUEST_TOKEN \
+          -v "${{ github.workspace }}:/w" -w /w \
+          "${{ inputs.image }}" \
+          snapshot push "${{ inputs.file }}" \
+            --repo "${{ inputs.repo }}" \
+            --url "${{ inputs.url }}" \
+            --env "${{ inputs.environment }}" \
+            --audience "${{ inputs.audience }}"
